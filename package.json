@@ -1,0 +1,16 @@
+{
+  "name": "battleworld-simulator",
+  "version": "4.0.0",
+  "description": "Jogo 3D de fã ambientado no Battleworld",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/grenze-gotisch": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.170.0"
+  },
+  "private": true
+}
