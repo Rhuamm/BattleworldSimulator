@@ -7,15 +7,16 @@ const cyl = (a, b, h, s = 12) => new THREE.CylinderGeometry(a, b, h, s);
 const xf = (g, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1]) => { g.applyMatrix4(_m.compose(new V3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new V3(...(Array.isArray(s) ? s : [s, s, s])))); return g; };
 const merge = gs => THREE.mergeGeometries(gs.map(g => { const n = g.index ? g.toNonIndexed() : g; for (const k in n.attributes) if (!/position|normal|uv$/.test(k)) n.deleteAttribute(k); if (!n.attributes.uv) n.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n.attributes.position.count * 2), 2)); return n; }));
 // membro com volume muscular: r1 no topo, r2 na base, pendurado em -y
-const limb = (r1, r2, L, bulge = 1.18) => lathe([[0, -L - r2 * .6], [r2 * .8, -L - r2 * .3], [r2, -L], [lerp(r1, r2, .65), -L * .7], [r1 * bulge, -L * .32], [r1, -.02], [r1 * .8, r1 * .6], [0, r1 * .85]], 12);
+const limb = (r1, r2, L, bulge = 1.18) => lathe([[0, -L - r2 * .6], [r2 * .8, -L - r2 * .3], [r2, -L], [lerp(r1, r2, .65), -L * .7], [r1 * bulge, -L * .32], [r1, -.02], [r1 * .8, r1 * .6], [0, r1 * .85]], 14);
 /* cfg: bulk, h, suit, accent, trim, skin, glow, head, cape, weapon, metal, eyes */
+const RK = { suit: 'leather', accent: 'leather', trim: 'metal', skin: 'skin', metal: 'metal', dark: 'leather', strap: 'leather', cloth: 'cloth' }; // textura de cada parte do corpo
 function buildParts(c) {
-  const key = JSON.stringify([c.bulk, c.head, c.weapon, c.pads, c.spikes, c.belt, c.kid, c.locks, c.emblem, c.armor, c.wings, c.fem, c.skirt, c.xale]); if (geoCache[key]) return geoCache[key];
+  const key = JSON.stringify([c.bulk, c.head, c.weapon, c.pads, c.spikes, c.belt, c.kid, c.locks, c.emblem, c.armor, c.wings, c.fem, c.skirt, c.xale, c.bareArms, c.glove]); if (geoCache[key]) return geoCache[key];
   const P = {}; const a = (j, m, g, ...t) => ((P[j] ||= {})[m] ||= []).push(xf(g, ...t));
   const b = c.bulk ?? 1, sw = c.fem ? .88 : 1;
   // tronco
   a('torso', 'suit', lathe([[0, -.06], [.13, -.05], [.155, .02], [c.fem ? .115 : .138, .15], [.165 * sw, .27], [.205 * sw, .4], [.19 * sw, .49], [.1, .555], [0, .56]], 18), [0, 0, 0], [0, 0, 0], [1.14 * b, 1, .72 * b]);
-  for (const s of [-1, 1]) { if (c.kid || c.xale) continue; if (c.fem) a('torso', 'suit', sph(.1), [s * .06 * b, .37, .07 * b], [0, 0, s * -.2], [1.05 * b, .78, .6]); else a('torso', 'suit', sph(.1), [s * .078 * b, .395, .074 * b], [0, 0, s * -.22], [1.16 * b, .82, .56]); if (!c.fem) for (let i = 0; i < 3; i++) a('torso', 'suit', sph(.036, 8, 6), [s * .04 * b, .245 - i * .066, .098 * b], [0, 0, 0], [1.05, .8, .5]); a('torso', 'suit', sph(.09), [s * .12 * b, .47, -.03], [0, 0, s * .5], [1.2, .6, .9]); }
+  for (const s of [-1, 1]) { if (c.kid || c.xale) continue; if (c.fem) a('torso', 'suit', sph(.1), [s * .06 * b, .37, .07 * b], [0, 0, s * -.2], [1.05 * b, .78, .6]); else a('torso', 'suit', sph(.1), [s * .078 * b, .395, .074 * b], [0, 0, s * -.22], [1.2 * b, .86, .42]); if (!c.fem) for (let i = 0; i < 3; i++) a('torso', 'suit', sph(.036, 8, 6), [s * .04 * b, .245 - i * .066, .098 * b], [0, 0, 0], [1.15, .86, .26]); a('torso', 'suit', sph(.09), [s * .12 * b, .47, -.03], [0, 0, s * .5], [1.2, .6, .9]); }
   a('torso', c.skinNeck ? 'skin' : 'suit', cyl(.055 * b, .07 * b, .14), [0, .58, -.005]);
   a('hips', 'suit', sph(.15), [0, -.02, 0], [0, 0, 0], [1.08 * b, .75, .8 * b]);
   if (c.belt !== 0) { a('hips', 'trim', new THREE.TorusGeometry(.148, .022, 8, 24), [0, .035, 0], [Math.PI / 2, 0, 0], [1.12 * b, .78 * b, 1.5]); a('hips', 'accent', box(.075, .06, .03), [0, .035, .125 * b]); }
@@ -24,25 +25,35 @@ function buildParts(c) {
   if (c.xale) a('torso', 'cloth', lathe([[.235, .14], [.232, .2], [.225, .34], [.185, .47], [.1, .56], [.06, .6]], 20), [0, 0, 0], [0, 0, 0], [1, 1, .8]);
   if (c.emblem) { const e = c.emblem; if (e === 'disc') a('torso', 'glow', cyl(.027, .027, .02, 20), [0, .4, (c.kid ? .125 : .143) * b], [Math.PI / 2, 0, 0]); if (e === 'diamond') a('torso', 'accent', G.oct.clone(), [0, .39, .13 * b], [0, 0, 0], [.055, .085, .03]); if (e === 'star') a('torso', 'accent', cyl(.07, .07, .02, 5), [0, .39, .145 * b], [Math.PI / 2, 0, 0]); if (e === 'v') for (const s of [-1, 1]) a('torso', 'accent', box(.04, .3, .025), [s * .075 * b, .4, .128 * b], [-.1, 0, s * -.42]); if (e === 'clasp') for (const s of [-1, 1]) a('torso', 'trim', cyl(.045, .045, .03, 16), [s * .12 * b, .49, .1 * b], [Math.PI / 2 - .3, 0, 0]); }
   if (c.armor) { a('torso', 'metal', lathe([[.17, .24], [.215 * sw, .4], [.205 * sw, .49], [.12, .56]], 16), [0, 0, 0], [0, 0, 0], [1.16 * b, 1, .78 * b]); for (let i = 0; i < 2; i++) a('torso', 'metal', lathe([[.145 + i * .008, .06 + i * .08], [.162, .1 + i * .08], [.15 + i * .01, .15 + i * .08]], 16), [0, 0, 0], [0, 0, 0], [1.15 * b, 1, .78 * b]); }
+  // camadas: gorjal, tira diagonal, bolsas, saiote de lâminas, escamas
+  if (!c.kid && !c.xale) {
+    const mt = c.armor ? 'metal' : 'strap'; a('torso', 'strap', new THREE.TorusGeometry(.2, .011, 5, 34), [0, .31, 0], [Math.PI / 2, .72, 0], [1.2 * b, .8 * b, 2.6]);
+    a('torso', mt, lathe([[.105, .515], [.135, .5], [.112, .57], [.092, .6]], 16), [0, 0, 0], [0, 0, 0], [1.05 * b, 1, .86 * b]);
+    for (const [x, z, w] of [[.12, .085, .06], [-.13, .07, .05], [-.05, -.115, .08]]) { a('hips', 'strap', box(w, .075, .04), [x * b, -.02, z * b], [0, Math.atan2(x, z), 0]); a('hips', 'strap', box(w + .006, .026, .048), [x * b, .012, z * b], [0, Math.atan2(x, z), 0]); }
+    if (!c.skirt) for (let l = 0; l < 2; l++) for (let i = 0; i < 9; i++) { const t = (i + l * .5) / 9 * TAU + .35, sx = Math.sin(t), cz = Math.cos(t); a('hips', l ? mt : 'strap', box(.088 * b, l ? .13 : .21, .011), [sx * (.163 + l * .012) * 1.08 * b, l ? -.055 : -.105, cz * (.163 + l * .012) * .8 * b], [cz * -.13, t, 0].map((v, k) => k === 0 ? -.13 : v)); }
+    if (c.armor) for (let y = 0; y < 5; y++) for (let i = 0; i < 18; i++) { const t = (i + y % 2 * .5) / 18 * TAU, rr = .158 + y * .012; a('torso', 'metal', new THREE.SphereGeometry(.03, 6, 4), [Math.sin(t) * rr * 1.16 * b, .1 + y * .052, Math.cos(t) * rr * .79 * b], [-.16, t, 0], [.95, 1.25, .34]); }
+    if (c.armor || c.pads) { a('torso', 'trim', box(.012, .2, .012), [0, .36, .152 * b], [-.05, 0, 0]); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) a('torso', 'trim', sph(.008, 6, 4), [s * (.05 + i * .03) * b, .47 - i * .006, (.128 - i * .012) * b]); }
+  }
   // braços
   for (const [S, s] of [['R', -1], ['L', 1]]) {
     const ab = b * (c.fem ? .82 : 1);
     a('arm' + S, 'suit', sph(.082), [0, .005, 0], [0, 0, 0], ab); a('arm' + S, c.bareArms ? 'skin' : 'suit', limb(.063 * ab, .047 * ab, .27));
     a('fore' + S, c.bareArms ? 'skin' : 'suit', limb(.052 * ab, .036 * ab, .24)); a('fore' + S, c.armor ? 'metal' : 'accent', lathe([[.05 * ab, -.25], [.058 * ab, -.2], [.064 * ab, -.07], [.07 * ab, -.055]], 12));
-    a('fore' + S, c.glove === 0 ? 'skin' : c.armor ? 'metal' : 'accent', box(.062 * ab, .09 * ab, .085 * ab), [0, -.3, .005]); a('fore' + S, c.glove === 0 ? 'skin' : c.armor ? 'metal' : 'accent', sph(.043 * ab, 8, 6), [0, -.345, .012]);
-    if (c.pads) { a('arm' + S, c.armor ? 'metal' : 'trim', new THREE.SphereGeometry(.115 * b, 14, 8, 0, TAU, 0, 1.5), [s * .015, .01, 0], [0, 0, s * -.35], [1, .95, 1.05]); if (c.armor) a('arm' + S, 'trim', new THREE.TorusGeometry(.112 * b, .011, 6, 22), [s * .015, .012, 0], [Math.PI / 2, s * -.35, 0]); }
+    const hm = c.glove === 0 ? 'skin' : c.armor ? 'metal' : 'accent'; a('fore' + S, hm, sph(.044 * ab, 12, 9), [0, -.295, .004], [0, 0, 0], [.78, 1.1, 1.05]); for (let i = 0; i < 4; i++) { const z = (-.033 + i * .022) * ab; a('fore' + S, hm, new THREE.CapsuleGeometry(.0115 * ab, .03, 3, 7), [s * -.004, -.342 + Math.abs(i - 1.4) * .004, z + .004], [0, 0, s * .12]); a('fore' + S, hm, new THREE.CapsuleGeometry(.0105 * ab, .022, 3, 7), [s * -.02, -.362 + Math.abs(i - 1.4) * .004, z + .004], [0, 0, s * 1.15]); } a('fore' + S, hm, new THREE.CapsuleGeometry(.0125 * ab, .034, 3, 7), [s * -.026, -.312, .032], [.7, 0, s * .5]);
+    if (!c.kid && !c.xale) { for (const y of [-.1, -.16, -.215]) a('fore' + S, 'strap', new THREE.TorusGeometry(.057 * ab + (y + .16) * .06, .0065, 5, 18), [0, y, 0], [Math.PI / 2, 0, 0]); a('arm' + S, 'strap', new THREE.TorusGeometry(.064 * ab, .008, 5, 18), [0, -.17, 0], [Math.PI / 2, 0, 0]); }
+    if (c.pads) { a('arm' + S, c.armor ? 'metal' : 'trim', lathe([[.118, -.035], [.124, -.02], [.112, .02], [.08, .052], [.035, .068], [0, .07]].map(p => [p[0] * b, p[1] * b]), 18), [s * .02, .012, 0], [0, 0, s * -.42], [1, 1, 1.08]); a('arm' + S, 'trim', new THREE.TorusGeometry(.12 * b, .006, 5, 26), [s * .008, -.014, 0], [Math.PI / 2, s * -.42, 0], [1, 1.08, 1]); for (let i = 0; i < 3; i++) a('arm' + S, c.armor ? 'metal' : 'trim', new THREE.SphereGeometry((.106 - i * .009) * b, 16, 6, 0, TAU, .95, .62), [s * (.022 + i * .004), -.022 - i * .036, 0], [0, 0, s * -.2], [1, 1.1, 1.06]); if (c.armor) a('arm' + S, 'trim', new THREE.TorusGeometry(.112 * b, .011, 6, 22), [s * .015, .012, 0], [Math.PI / 2, s * -.35, 0]); }
     if (c.spikes) for (let i = 0; i < 3; i++) a('arm' + S, 'accent', new THREE.ConeGeometry(.026, .16, 6), [s * (.04 + i * .025), .1 - i * .05, 0], [0, 0, s * (-.3 - i * .45)]);
     // pernas
     const lb = b * (c.fem ? .92 : 1); a('leg' + S, 'suit', limb(.092 * lb, .062 * lb, .42, 1.1)); a('shin' + S, 'suit', limb(.064 * lb, .042 * lb, .4, 1.22));
     a('shin' + S, c.armor ? 'metal' : 'accent', lathe([[.053 * lb, -.42], [.06 * lb, -.36], [.082 * lb, -.14], [.088 * lb, -.09], [.075 * lb, -.075]], 12)); if (c.armor) a('shin' + S, 'metal', sph(.072 * lb, 10, 8), [0, -.01, .025], [0, 0, 0], [1, 1.1, .8]);
-    a('shin' + S, c.armor ? 'metal' : 'accent', sph(.07, 12, 8), [0, -.445, .045], [0, 0, 0], [.82 * lb, .62, 1.75]);
+    a('shin' + S, c.armor ? 'metal' : 'accent', sph(.07, 12, 8), [0, -.445, .045], [0, 0, 0], [.82 * lb, .62, 1.75]); a('shin' + S, 'dark', box(.1 * lb, .018, .235), [0, -.482, .045]); if (!c.kid && !c.xale) { for (const y of [-.16, -.25, -.33]) a('shin' + S, 'strap', new THREE.TorusGeometry((.088 + (y + .16) * .13) * lb, .0075, 5, 18), [0, y, 0], [Math.PI / 2, 0, 0]); a('leg' + S, 'strap', new THREE.TorusGeometry(.086 * lb, .009, 5, 18), [0, -.23, 0], [Math.PI / 2, .1 * s, 0]); if (!c.armor) a('shin' + S, 'strap', sph(.056 * lb, 10, 8), [0, -.005, .036], [0, 0, 0], [1, 1.2, .62]); }
   }
   // cabeça
   const H = c.head || 'mask', hs = m => a('head', m, sph(.108, 20, 14), [0, .115, .005], [0, 0, 0], [.88, 1.16, .98]), jaw = m => a('head', m, sph(.074, 12, 10), [0, .05, .022], [0, 0, 0], [.95, .9, .92]);
   const eyes = (y = .122, w = .037, h = .011, m = 'eyes', z = .1) => { for (const s of [-1, 1]) a('head', m, sph(1, 8, 6), [s * .038, y, z], [0, s * .3, s * .22], [w * .55, h, .012]); };
   const human = () => { for (const s of [-1, 1]) { a('head', 'white', sph(1, 10, 8), [s * .037, .122, .092], [0, s * .32, 0], [.019, .0095, .012]); a('head', 'dark', sph(.0078, 8, 6), [s * .036, .122, .1025]); a('head', 'trim', box(.038, .008, .014), [s * .038, .147, .097], [0, s * .3, s * .12]); a('head', 'skin', sph(.022, 8, 6), [s * .094, .11, -.002], [0, 0, 0], [.45, 1, .8]); } a('head', 'lip', box(.04, .007, .012), [0, .058, .089]); };
   const nose = m => a('head', m, new THREE.ConeGeometry(.014, .05, 5), [0, .1, .112], [-.35, 0, 0]);
-  const hair = (m = 'trim') => { a('head', m, new THREE.SphereGeometry(.12, 20, 12, 0, TAU, 0, 1.5), [0, .132, -.008], [-.42, 0, 0], [.94, 1.1, 1.03]); a('head', m, sph(.05), [.02, .235, .062], [.2, 0, -.2], [1.5, .55, .8]); };
+  const hair = (m = 'trim') => { a('head', m, new THREE.SphereGeometry(.12, 20, 12, 0, TAU, 0, 1.5), [0, .132, -.008], [-.42, 0, 0], [.94, 1.1, 1.03]); const Rh = mulberry(5); for (let i = 0; i < 46; i++) { const t = Rh() * TAU, u = Rh.range(.05, 1.25), x = Math.sin(u) * Math.sin(t), z = Math.sin(u) * Math.cos(t) - .12, y = Math.cos(u); if (z > .3 && y < .62) continue; a('head', m, new THREE.ConeGeometry(.02, Rh.range(.07, .11), 5), [x * .112, .135 + y * .115, z * .118], [z * 1.2 - .5 - y * .7, Rh.range(-.5, .5), -x * 1.5 + Rh.range(-.35, .35)], [1, 1, .6]); } };
   if (H === 'mask') { hs('suit'); jaw('suit'); eyes(.125, .046, .014); }
   if (H === 'half') { hs('suit'); jaw('skin'); eyes(.125, .046, .014); nose('suit'); }
   if (H === 'hair') { hs('skin'); jaw('skin'); human(); nose('skin'); hair(); if (c.fem || c.locks) for (const s of [-1, 0, 1]) a('head', 'trim', limb(.052, .03, .16), [s * .055, .06, -.065], [-.12, 0, s * .1]); }
@@ -70,15 +81,17 @@ function buildParts(c) {
   if (W === 'fists') { for (const S of ['R', 'L']) { a('fore' + S, 'metal', box(.1, .14, .125), [0, -.31, .01]); a('fore' + S, 'glow', box(.105, .02, .13), [0, -.28, .01]); } }
   if (W === 'gun') { w('metal', box(.06, .09, .55), [0, 0, .2]); w('dark', cyl(.022, .022, .3, 8), [0, .01, .58], [Math.PI / 2, 0, 0]); w('glow', box(.065, .02, .25), [0, .03, .2]); }
   if (W === 'claws') for (const S of ['R', 'L']) for (let i = -1; i < 2; i++) a('fore' + S, 'accent', new THREE.ConeGeometry(.014, .2, 5), [i * .026, -.45, .02], [Math.PI, 0, 0]);
-  const out = {}; for (const j in P) { out[j] = {}; for (const m in P[j]) out[j][m] = merge(P[j][m]); } return geoCache[key] = out;
+  const out = {}; for (const j in P) { out[j] = {}; for (const m in P[j]) { const g = merge(P[j][m]); out[j][m] = RK[m] ? fitUV(g, UVS[RK[m]]) : g; } } return geoCache[key] = out;
 }
-const stdMat = (color, r = .6, m = .05, em = 0, ei = 0) => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, emissive: em, emissiveIntensity: ei });
+const stdMat = (color, r = .6, m = .05, em = 0, ei = 0) => { const q = new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, emissive: em, emissiveIntensity: ei }); if (em) return q; q.color = aged(color, .6, .8); q.roughness = Math.min(1, r + .25); return skinMat(q, m > .25 ? 'metal' : 'rock'); };
 let envMap = null;
 class Rig {
   constructor(c) {
     this.c = c; const P = buildParts(c), sc = c.h ?? 1; this.sc = sc;
     const gl = c.glow ?? 0x6dffb0;
-    const M = this.M = { suit: stdMat(c.suit ?? 0x334455, c.gloss ? .3 : .62, c.gloss ? .5 : .08), accent: stdMat(c.accent ?? 0x8899aa, .42, .3), trim: stdMat(c.trim ?? 0xc9a24a, .38, c.head === 'hair' || c.head === 'goatee' || c.head === 'zombie' || c.head === 'brute' || c.head === 'wing' || c.head === 'sinister' ? .05 : .65), skin: stdMat(c.skin ?? 0xc68d6a, .62), metal: stdMat(c.metal ?? 0x8f989c, .3, .88), dark: stdMat(0x14110f, .8), cloth: stdMat(c.cloth ?? c.cape ?? 0x1d4a2c, .85), white: stdMat(0xf4f0e6, .35), lip: stdMat(new THREE.Color(c.skin ?? 0xc68d6a).multiplyScalar(.55), .6), glow: stdMat(0x000000, .4, 0, gl, 1.5), eyes: stdMat(0x000000, .4, 0, c.eyes ?? gl, 1.9) };
+    const hr = /hair|goatee|zombie|brute|wing|sinister/.test(c.head), mk0 = (col, kd, r, m, s = .55, l = .66) => rimmed(skinMat(new THREE.MeshStandardMaterial({ color: aged(col, s, l), roughness: r, metalness: m }), kd)), dim = new THREE.Color(c.suit ?? 0x334455).getHSL({}).l < .18 ? 1 : .66;
+    const M = this.M = { suit: mk0(c.suit ?? 0x334455, c.gloss ? 'metal' : 'leather', c.gloss ? .75 : .95, c.gloss ? .6 : .04, .6, dim), accent: mk0(c.accent ?? 0x8899aa, 'leather', .92, .08, .42, .44), trim: mk0(c.trim ?? 0xc9a24a, hr ? 'hair' : 'metal', hr ? .9 : .8, hr ? .02 : .82, .6, .74), skin: mk0(c.skin ?? 0xc68d6a, 'skin', .95, 0, .58, .78), metal: mk0(c.metal ?? 0x8f989c, 'metal', .82, .92, .5, .8), dark: mk0(0x2a241f, 'leather', 1, 0, 1, 1), strap: mk0(0x4a3524, 'leather', .8, .05, .8, .9), cloth: mk0(c.cloth ?? c.cape ?? 0x1d4a2c, 'cloth', 1, 0, .6, .7), white: stdMat(0xd8d2c4, .1), lip: stdMat(new THREE.Color(c.skin ?? 0xc68d6a).multiplyScalar(.55), .35), glow: stdMat(0x000000, .4, 0, gl, 1.15), eyes: stdMat(0x000000, .4, 0, c.eyes ?? gl, 1.9) };
+    if (M.trim.userData.kind === 'hair') M.trim.bumpScale = .3;
     if (envMap) for (const k of ['metal', 'trim', 'accent', 'suit']) { M[k].envMap = envMap; M[k].envMapIntensity = k === 'metal' ? 1.2 : .5; }
     this.cloth = M.cloth; M.cloth.side = 2;
     const j = this.j = {}, mk = (n, par, x, y, z) => { const g = j[n] = new THREE.Group(); g.position.set(x, y, z); par.add(g); for (const m in P[n] || {}) { const me = new THREE.Mesh(P[n][m], M[m]); me.castShadow = true; me.receiveShadow = m !== 'eyes'; g.add(me); } return g; };
@@ -86,7 +99,7 @@ class Rig {
     mk('hips', this.body, 0, .94, 0); mk('torso', j.hips, 0, .06, 0); mk('head', j.torso, 0, .6, .0); if (c.kid) j.head.scale.setScalar(1.24);
     for (const [S, s] of [['R', -1], ['L', 1]]) { mk('arm' + S, j.torso, s * (.225 * (c.fem ? .85 : 1) * b + .012), .455, 0); mk('fore' + S, j['arm' + S], 0, -.29, 0); mk('leg' + S, j.hips, s * .085 * b, -.04, 0); mk('shin' + S, j['leg' + S], 0, -.44, 0); }
     mk('weapon', j.foreR, 0, -.32, .02); this.tip = new THREE.Object3D(); this.tip.position.z = { hammer: .65, maul: .95, sword: 1.1, axe: .75, spear: 1.4, gun: .7 }[c.weapon] ?? 0; this.base = new THREE.Object3D(); this.base.position.z = .1; j.weapon.add(this.tip, this.base); if (!this.tip.position.z) { this.tip.position.set(0, -.15, .15); this.base.position.set(0, .2, 0); }
-    if (c.cape) { const g = new THREE.PlaneGeometry(1, 1, 7, 9); const m = this.cape = new THREE.Mesh(g, M.cloth); m.castShadow = true; m.position.set(0, .5, -.12 * b); j.torso.add(m); this.capeW = .26 * b; this.capeL = c.capeL ?? 1.22; m.frustumCulled = false; }
+    if (c.cape) { const g = new THREE.PlaneGeometry(1, 1, 12, 11), cu = g.attributes.uv; for (let i = 0; i < cu.count; i++) cu.setXY(i, cu.getX(i) * 1.2, cu.getY(i) * 1.9); const m = this.cape = new THREE.Mesh(g, M.cloth); m.castShadow = true; m.position.set(0, .5, -.12 * b); j.torso.add(m); this.capeW = .26 * b; this.capeL = c.capeL ?? 1.22; m.frustumCulled = false; }
     this.pose = {}; this.phase = Math.random() * 6; this.act = null; this.flash = 0; this.stepSide = 0; this.sway = Math.random() * 9;
   }
   // act: {type, t, dur, hit}
@@ -121,11 +134,11 @@ class Rig {
     for (const n in T) { const r = j[n].rotation, t = T[n]; r.x = damp(r.x, t[0], k, dt); r.y = damp(r.y, t[1], k, dt); r.z = damp(r.z, t[2], k, dt); }
     this.body.rotation.x = damp(this.body.rotation.x, bx, 7, dt); this.body.position.y = damp(this.body.position.y, y * this.sc + (st.dead ? .72 * this.sc : 0), 14, dt); if (st.dead) this.body.position.y = damp(this.body.position.y, .16 * this.sc, 8, dt);
     if (this.cape) this.updCape(dt, sp, st);
-    if (this.flash > 0 || this._f) { this.flash = Math.max(0, this.flash - dt * 6); this._f = this.flash > 0; const f = this.flash * .9; for (const n of ['suit', 'accent', 'skin', 'metal', 'trim', 'cloth']) this.M[n].emissive.setRGB(f, f * .85, f * .7), this.M[n].emissiveIntensity = 1; }
+    if (this.flash > 0 || this._f) { this.flash = Math.max(0, this.flash - dt * 6); this._f = this.flash > 0; const f = this.flash * .9; for (const n of ['suit', 'accent', 'skin', 'metal', 'trim', 'cloth', 'strap']) this.M[n].emissive.setRGB(f, f * .85, f * .7), this.M[n].emissiveIntensity = 1; }
   }
   updCape(dt, sp, st) {
     this.lift = damp(this.lift || 0, clamp(sp / 9) * 1.05 + (st.air || st.fly ? .35 : 0) + (st.speed > 12 ? .3 : 0), 5, dt); const p = this.cape.geometry.attributes.position, s = this.sway, W = this.capeW, L = this.capeL; let i = 0;
-    for (let r = 0; r <= 9; r++) { const v = r / 9, ang = this.lift * (.55 + v * .7), wave = v * (.03 + this.lift * .07); for (let c = 0; c <= 7; c++, i++) { const u = c / 7 * 2 - 1, hw = W * (1 + v * .95); p.setXYZ(i, u * hw, -v * L * Math.cos(ang), -v * L * Math.sin(ang) - .03 - .06 * v + Math.sin(s * (3 + this.lift * 5) - v * 5 + u * 2.4) * wave + (Math.abs(u) ** 2) * .1 * (1 - v * .5) + Math.cos(u * 9) * .018 * v); } }
+    for (let r = 0; r <= 11; r++) { const v = r / 11, ang = this.lift * (.55 + v * .7), wave = v * (.03 + this.lift * .07); for (let c = 0; c <= 12; c++, i++) { const u = c / 6 - 1, hw = W * (1 + v * .95), l = v * L * (1 - v * v * v * (.09 + .09 * Math.sin(c * 2.7) * Math.cos(c * 5.3))) /* barra rasgada */; p.setXYZ(i, u * hw, -l * Math.cos(ang), -l * Math.sin(ang) - .03 - .06 * v + Math.sin(s * (3 + this.lift * 5) - v * 5 + u * 2.4) * wave + (Math.abs(u) ** 2) * .1 * (1 - v * .5) + Math.cos(u * 9) * .018 * v); } }
     p.needsUpdate = true; if ((this.cf = (this.cf || 0) + 1) % 2) this.cape.geometry.computeVertexNormals();
   }
   dispose() { for (const k in this.M) this.M[k].dispose(); this.cape?.geometry.dispose(); }
@@ -161,7 +174,7 @@ const Portrait = {
   cache: {}, W: 224, H: 256,
   get(id, look) {
     if (this.cache[id]) return this.cache[id]; const c = look || LOOK[id] || LOOK.civil, { W, H } = this; try {
-      const s = this.s ||= (() => { const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xcfe6da, 0x1a1512, 1.5)); const k = new THREE.DirectionalLight(0xfff0d8, 4.2); k.position.set(2, 3, 3.5); s.add(k); const r = new THREE.DirectionalLight(0x5dffa0, 5); r.position.set(-3, 2, -2.5); s.add(r); return s; })();
+      const s = this.s ||= (() => { const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xb8c8cc, 0x1a1a12, 2.2)); const k = new THREE.DirectionalLight(0xffe6c8, 7); k.position.set(2, 3, 3.5); s.add(k); const r = new THREE.DirectionalLight(0x9fc4cc, 7); r.position.set(-3, 2, -2.5); s.add(r); return s; })();
       const rig = new Rig({ ...c, weapon: null, h: 1, stance: null }); rig.update(.5, { speed: 0 }); rig.root.rotation.y = -.42; s.add(rig.root); rig.root.updateMatrixWorld(true);
       const y = rig.j.head.getWorldPosition(new V3()).y + .04, b = Math.sqrt(c.bulk || 1), cam = new THREE.PerspectiveCamera(26, W / H, .1, 20); cam.position.set(0, y + .05, 2.05 * b); cam.lookAt(0, y, 0);
       const rt = this.rt ||= new THREE.WebGLRenderTarget(W, H, { samples: 4 }), r = GFX.r, oc = r.getClearColor(new THREE.Color()).getHex(), oa = r.getClearAlpha(); r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(s, cam); const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, px); r.setRenderTarget(null); r.setClearColor(oc, oa); s.remove(rig.root); rig.dispose();
