@@ -63,7 +63,7 @@ const GFX = {
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.samples });
     this.comp = new THREE.EffectComposer(this.r, rt);
     this.rp = new THREE.RenderPass(this.scene, this.cam); this.comp.addPass(this.rp);
-    this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), this.bloomK, .6, .86); this.bloom.enabled = Q.bloom; this.comp.addPass(this.bloom);
+    this.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(4, 4), this.bloomK, .6, .86); const hp = this.bloom.materialHighPassFilter; hp.fragmentShader = hp.fragmentShader.replace('texture2D( tDiffuse, vUv )', 'min( texture2D( tDiffuse, vUv ), vec4( 5. ) )'); /* teto: luz colada na câmera não lava a tela */ this.bloom.enabled = Q.bloom; this.comp.addPass(this.bloom);
     const old = this.fin?.uniforms; this.fin = new THREE.ShaderPass(FinalShader); if (old) for (const k of ['exposure', 'sat', 'vig']) this.fin.uniforms[k].value = old[k].value;
     this.comp.addPass(this.fin); this.resize();
   },
@@ -71,11 +71,12 @@ const GFX = {
   resize() {
     const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, QUAL[this.q].pr) * this.scale;
     this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.comp.setPixelRatio(pr); this.comp.setSize(w, h);
-    this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+    this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.dirty = 2;
   },
-  setScene(s) { this.scene = s; this.rp.scene = s; },
+  setScene(s) { this.scene = s; this.rp.scene = s; this.dirty = 2; },
+  dirty: 2, frames: 0, // quadros que ainda precisam ser desenhados com a cena congelada
   render(dt, t) {
-    const u = this.fin.uniforms; u.time.value = t % 100; u.aberr.value = damp(u.aberr.value, 0, 6, dt); u.hurt.value = damp(u.hurt.value, 0, 3, dt);
+    this.frames++; const u = this.fin.uniforms; u.time.value = t % 100; u.aberr.value = damp(u.aberr.value, 0, 6, dt); u.hurt.value = damp(u.hurt.value, 0, 3, dt);
     this.r.info.reset(); this.comp.render(dt); this.calls = this.r.info.render.calls; this.tris = this.r.info.render.triangles;
     if (dt > 0) this.fpsAvg = lerp(this.fpsAvg, 1 / dt, .04);
     if (this.auto && !document.hidden) { // resolução adaptativa
@@ -159,6 +160,8 @@ const Sound = {
       case 'hurt': T(190 * r, .22, 'sawtooth', .18, 70); N(.14, 700, .3); break;
       case 'loot': [0, 7, 12, 16].forEach((s, i) => T(523 * 2 ** (s / 12), .22, 'triangle', .1, 0, 0, i * .07)); break;
       case 'level': [0, 4, 7, 12, 16, 19].forEach((s, i) => T(262 * 2 ** (s / 12), .7, 'sawtooth', .07, 0, this.rv, i * .09)); break;
+      case 'hover': T(900, .03, 'sine', .018, 1050); break;
+      case 'voz': T(210 * k * r, .035, 'triangle', .028, 170 * k); break;
       case 'ui': T(640, .05, 'triangle', .06, 820); break;
       case 'open': T(180, .25, 'triangle', .12, 340); N(.12, 1200, .06); break;
       case 'bad': T(160, .3, 'sawtooth', .1, 90); break;
@@ -186,11 +189,12 @@ class PSystem {
   constructor(n, additive) {
     this.n = n; this.i = 0; this.p = new Float32Array(n * 3); this.c = new Float32Array(n * 4); this.s = new Float32Array(n); this.v = new Float32Array(n * 3); this.l = new Float32Array(n); this.L = new Float32Array(n); this.g = new Float32Array(n); this.d = new Float32Array(n); this.s0 = new Float32Array(n);
     const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); G.setAttribute('col', new THREE.BufferAttribute(this.c, 4)); G.setAttribute('sz', new THREE.BufferAttribute(this.s, 1));
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { h: { value: 800 } }, vertexShader: 'attribute vec4 col;attribute float sz;varying vec4 c;uniform float h;void main(){c=col;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(sz*h/-m.z,220.);}', fragmentShader: `varying vec4 c;void main(){vec2 p=gl_PointCoord-.5;float d=dot(p,p)*4.;if(d>1.)discard;float a=1.-d;a*=a;gl_FragColor=vec4(c.rgb${additive ? '*1.6+vec3(a*a*.5)' : ''},c.a*a);}` });
+    // some ao chegar perto da câmera: colada na lente, uma faísca vira um clarão branco
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { h: { value: 800 } }, vertexShader: 'attribute vec4 col;attribute float sz;varying vec4 c;uniform float h;void main(){c=col;vec4 m=modelViewMatrix*vec4(position,1.);c.a*=smoothstep(.5,2.2,-m.z);gl_Position=projectionMatrix*m;gl_PointSize=min(sz*h/-m.z,220.);}', fragmentShader: `varying vec4 c;void main(){vec2 p=gl_PointCoord-.5;float d=dot(p,p)*4.;if(d>1.)discard;float a=1.-d;a*=a;gl_FragColor=vec4(c.rgb${additive ? '*1.6+vec3(a*a*.5)' : ''},c.a*a);}` });
     this.o = new THREE.Points(G, this.mat); this.o.frustumCulled = false; this.o.renderOrder = 5;
   }
-  add(x, y, z, vx, vy, vz, r, g, b, a, sz, life, grav, drag) { const i = this.i; this.i = (i + 1) % this.n; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.c.set([r, g, b, a], i * 4); this.d[i] = drag; this.g[i] = grav; this.s0[i] = this.s[i] = sz; this.l[i] = this.L[i] = life; this.aa ||= new Float32Array(this.n); this.aa[i] = a; }
-  update(dt) { const { p, v, c, l, L, g, d, s, s0, n } = this; for (let i = 0; i < n; i++) { if (l[i] <= 0) continue; l[i] -= dt; if (l[i] <= 0) { s[i] = 0; c[i * 4 + 3] = 0; continue; } const j = i * 3, k = Math.exp(-d[i] * dt), t = l[i] / L[i]; v[j] *= k; v[j + 1] = v[j + 1] * k - g[i] * dt; v[j + 2] *= k; p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt; c[i * 4 + 3] = this.aa[i] * Math.min(1, t * 2); s[i] = s0[i] * (.4 + .6 * t); } for (const k in this.geo.attributes) this.geo.attributes[k].needsUpdate = true; }
+  add(x, y, z, vx, vy, vz, r, g, b, a, sz, life, grav, drag) { this.until = Math.max(this.until || 0, life + .1); const i = this.i; this.i = (i + 1) % this.n; this.p.set([x, y, z], i * 3); this.v.set([vx, vy, vz], i * 3); this.c.set([r, g, b, a], i * 4); this.d[i] = drag; this.g[i] = grav; this.s0[i] = this.s[i] = sz; this.l[i] = this.L[i] = life; this.aa ||= new Float32Array(this.n); this.aa[i] = a; }
+  update(dt) { if (!(this.until > 0)) return; this.until -= dt; const { p, v, c, l, L, g, d, s, s0, n } = this; for (let i = 0; i < n; i++) { if (l[i] <= 0) continue; l[i] -= dt; if (l[i] <= 0) { s[i] = 0; c[i * 4 + 3] = 0; continue; } const j = i * 3, k = Math.exp(-d[i] * dt), t = l[i] / L[i]; v[j] *= k; v[j + 1] = v[j + 1] * k - g[i] * dt; v[j + 2] *= k; p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt; c[i * 4 + 3] = this.aa[i] * Math.min(1, t * 2); s[i] = s0[i] * (.4 + .6 * t); } for (const k in this.geo.attributes) this.geo.attributes[k].needsUpdate = true; }
 }
 const _c = new THREE.Color(), _v = new V3(), _v2 = new V3(), _v3 = new V3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const FX = {
@@ -211,13 +215,14 @@ const FX = {
     const g = new THREE.Group(), mk = (geo, o) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false, side: 2 })); m.rotation.x = -Math.PI / 2; g.add(m); return m; };
     g.position.copy(pos); g.position.y += .16; let f; if (shape === 'circle') { mk(G.edge, .95).scale.setScalar(r); f = mk(G.disc, .42); } else { const e = mk(G.lane, .14); e.scale.set(r, len, 1); f = mk(G.lane, .42); g.rotation.y = yaw; } return this.mesh(g, time, (g, k) => { if (shape === 'circle') f.scale.setScalar(Math.max(.01, r * k)); else f.scale.set(r, Math.max(.01, len * k), 1); });
   },
-  text(pos, s, cls = '') { const el = document.createElement('b'); el.className = 'dmg ' + cls; el.textContent = s; $('#dmg').append(el); this.texts.push({ el, p: pos.clone().add(_v.set(rnd(-.4, .4), rnd(.1, .5), rnd(-.4, .4))), t: 0 }); if (this.texts.length > 40) this.texts.shift().el.remove(); },
-  clearTexts() { this.texts.forEach(t => t.el.remove()); this.texts = []; },
+  pool: [], text(pos, s, cls = '') { const el = this.pool.pop() || $('#dmg').appendChild(document.createElement('b')); el.className = 'dmg ' + cls; el.textContent = s; el.style.opacity = 0; this.texts.push({ el, p: pos.clone().add(_v.set(rnd(-.4, .4), rnd(.1, .5), rnd(-.4, .4))), t: 0, dx: rnd(-34, 34), big: /crit|weak|heal/.test(cls) ? 1.5 : 1 }); if (this.texts.length > 40) this.drop(0); },
+  drop(i) { const [t] = this.texts.splice(i, 1); t.el.style.opacity = 0; this.pool.push(t.el); },
+  clearTexts() { while (this.texts.length) this.drop(0); },
   update(dt, cam) {
     this.add.mat.uniforms.h.value = this.dust.mat.uniforms.h.value = GFX.r.domElement.height * .9; this.add.update(dt); this.dust.update(dt);
     for (const l of this.lights) { const u = l.userData; if (u.t > 0) { u.t -= dt; l.intensity = u.i * Math.max(0, u.t / u.d); } }
     for (let i = this.live.length; i--;) { const e = this.live[i]; e.t += dt; if (e.t >= e.life) { this.scene.remove(e.m); e.m.traverse(o => o.material?.dispose?.()); this.live.splice(i, 1); e.done?.(); } else e.fn?.(e.m, e.t / e.life, dt); }
-    for (let i = this.texts.length; i--;) { const t = this.texts[i]; t.t += dt; if (t.t > .95) { t.el.remove(); this.texts.splice(i, 1); continue; } _v.copy(t.p); _v.y += t.t * 1.3; _v.project(cam); t.el.style.transform = `translate(${(_v.x + 1) * innerWidth / 2}px,${(1 - _v.y) * innerHeight / 2}px) translate(-50%,-50%) scale(${1 + Math.max(0, .22 - t.t) * 3})`; t.el.style.opacity = _v.z > 1 ? 0 : Math.min(1, (.95 - t.t) * 3); }
+    for (let i = this.texts.length; i--;) { const t = this.texts[i]; t.t += dt; if (t.t > .95) { this.drop(i); continue; } _v.copy(t.p); _v.y += t.t * 1.3; _v.project(cam); const q = t.t / .95, arc = Math.sin(Math.min(1, q * 1.5) * Math.PI) * 16, pop = q < .1 ? .5 + q * 9 * t.big * .6 : 1 + Math.max(0, .3 - q) * t.big; t.el.style.transform = `translate(${(_v.x + 1) * innerWidth / 2 + t.dx * q}px,${(1 - _v.y) * innerHeight / 2 - arc}px) translate(-50%,-50%) scale(${pop.toFixed(3)})`; t.el.style.opacity = _v.z > 1 ? 0 : Math.min(1, (.95 - t.t) * 3); }
   }
 };
 const G = { ring: new THREE.RingGeometry(.78, 1, 56), edge: new THREE.RingGeometry(.95, 1, 56), disc: new THREE.CircleGeometry(1, 48), sph: new THREE.SphereGeometry(1, 28, 18), cyl: new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), lane: new THREE.PlaneGeometry(1, 1).translate(0, -.5, 0), ico: new THREE.IcosahedronGeometry(1, 0), oct: new THREE.OctahedronGeometry(1, 0) };

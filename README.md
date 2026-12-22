@@ -16,6 +16,7 @@ Jogo de ação e RPG em 3D para navegador, ambientado no Battleworld de *Secret 
 | Geração procedural dos domínios | `src/06-world.js` |
 | Combate, poderes, IA e chefes | `src/07-combat.js` |
 | Níveis, câmera, mapa 3D, tela de título | `src/08-game.js` |
+| Progresso da história, digitação, transições e resposta visual | `src/09-cena.js`, `src/style-cena.css` |
 | Interface | `src/09-ui.js`, `src/style.css`, `src/index.html` |
 | Estúdio (inspetor e editor) e inicialização | `src/10-dev.js` |
 

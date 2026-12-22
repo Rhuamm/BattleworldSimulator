@@ -26,13 +26,19 @@ const Dev = {
 /* ===== INICIALIZAÇÃO ===== */
 const Main = {
   start() {
-    try { GFX.init($('#cv')); } catch (e) { console.error(e); $('#load h2').textContent = 'WebGL indisponível'; $('#load p').textContent = 'Este jogo precisa de aceleração gráfica. Ative-a no navegador e recarregue.'; return; }
-    const c = Cfg.load(), mob = matchMedia('(pointer:coarse)').matches; GFX.q = QUAL[c.q] ? c.q : mob ? 'medio' : 'alto'; GFX.setQ(GFX.q); if (Number.isFinite(c.vol)) Sound.vol = c.vol; if (Number.isFinite(c.mus)) Sound.mus = c.mus; if (Number.isFinite(c.sens)) Input.sens = c.sens; if (Number.isFinite(c.exp)) GFX.fin.uniforms.exposure.value = c.exp;
-    Input.init($('#cv')); UI.init(); MapView.init(); Dev.init(); addEventListener('pointerdown', () => Sound.boot(), { capture: true }); addEventListener('keydown', () => Sound.boot(), { capture: true }); addEventListener('pagehide', () => { if (S && Game.mode !== 'title') Save.write(); }); let dr = null; $('#cv').addEventListener('pointerdown', e => { if (Game.mode === 'title') { dr = e.clientX; Title.drag = 1; } }); addEventListener('pointermove', e => { if (dr !== null && Title.rig) { Title.ry = Title.rig.root.rotation.y += (e.clientX - dr) * .01; dr = e.clientX; } }); addEventListener('pointerup', () => { dr = null; Title.drag = 0; });
-    Title.open(); UI.loading(null); let last = performance.now(), T = 0; const loop = now => { requestAnimationFrame(loop); const dt = Math.min(.05, (now - last) / 1000); last = now; this.tick(dt, T += dt); }; requestAnimationFrame(loop);
+    try { GFX.init($('#cv')); } catch (e) { console.error(e); $('#load h2').textContent = 'WebGL indisponível'; $('#load h2 + p').textContent = 'Este jogo precisa de aceleração gráfica. Ative-a no navegador e recarregue.'; return; }
+    const c = Cfg.load(), mob = matchMedia('(pointer:coarse)').matches; GFX.q = QUAL[c.q] ? c.q : mob ? 'medio' : 'alto'; GFX.setQ(GFX.q); if (Number.isFinite(c.vol)) Sound.vol = c.vol; if (Number.isFinite(c.mus)) Sound.mus = c.mus; if ([0, 1, 2].includes(c.txt)) Typer.vel = c.txt; if (Number.isFinite(c.sens)) Input.sens = c.sens; if (Number.isFinite(c.exp)) GFX.fin.uniforms.exposure.value = c.exp;
+    Input.init($('#cv')); UI.init(); Juice.init(); MapView.init(); Dev.init(); addEventListener('pointerdown', () => Sound.boot(), { capture: true }); addEventListener('keydown', () => Sound.boot(), { capture: true }); addEventListener('pagehide', () => { if (S && Game.mode !== 'title') Save.write(); }); let dr = null; $('#cv').addEventListener('pointerdown', e => { if (Game.mode === 'title') { dr = e.clientX; Title.drag = 1; } }); addEventListener('pointermove', e => { if (dr !== null && Title.rig) { Title.ry = Title.rig.root.rotation.y += (e.clientX - dr) * .01; dr = e.clientX; } }); addEventListener('pointerup', () => { dr = null; Title.drag = 0; });
+    Title.open(); UI.loading(null); let last = performance.now(), T = 0; const loop = now => { requestAnimationFrame(loop); const dt = clamp((now - last) / 1000, 0, .1); last = now; this.tick(dt, T += dt); }; requestAnimationFrame(loop);
   },
-  tick(dt, T) { Input.poll(dt); Sound.tick(); if (Game.mode === 'level') { if (!Game.paused) Game.update(dt); UI.frame(dt); } else if (Game.mode === 'map') MapView.update(dt, T); else if (Game.mode === 'title') Title.update(dt, T); Input.flush(); GFX.render(dt, T); Dev.frame(); }
+  /* A simulação anda em passos de até 34 ms: em aparelho lento o jogo mantém a velocidade em vez de virar câmera lenta.
+     Com um menu aberto a cena não muda, então o último quadro fica na tela e a GPU descansa. */
+  sim(dt) { const n = Math.min(3, Math.ceil(dt / .034)); for (let i = 0; i < n && Game.mode === 'level' && !Game.paused; i++) { Game.update(dt / n); Input.flush(); } },
+  tick(dt, T) {
+    Input.poll(dt); Sound.tick(); Typer.update(dt); if (UI.cur && !UI.dlg && !Dev.on && Game.mode !== 'title') { Input.flush(); if (GFX.dirty > 0) { GFX.dirty--; GFX.render(dt, T); } return; }
+    if (Game.mode === 'level') { if (!Game.paused) this.sim(dt); else if (UI.dlg) Game.cine(dt); UI.frame(dt); } else if (Game.mode === 'map') MapView.update(dt, T); else if (Game.mode === 'title') Title.update(dt, T); Input.flush(); GFX.render(dt, T); Dev.frame();
+  }
 };
 /* API para o console e para mods */
-globalThis.BW = { Game, GFX, FX, Sim, UI, Dev, Combat, MapView, Title, Input, Sound, Save, Portrait, sanitize, D, DOM, EV, ITEMS, POW, ENEMY, BOSS, get S() { return S; }, set S(v) { S = v; } };
+globalThis.BW = { Game, GFX, FX, Sim, UI, Dev, Combat, MapView, Title, Input, Sound, Save, Portrait, Story, Typer, Trans, Juice, Fala, sanitize, D, DOM, EV, ITEMS, POW, ENEMY, BOSS, get S() { return S; }, set S(v) { S = v; } };
 Main.start();
